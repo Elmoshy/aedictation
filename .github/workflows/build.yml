@@ -1,4 +1,4 @@
-name: Build AEDictation Installer
+name: Build AEDictation (Rust)
 
 on:
   push:
@@ -17,37 +17,36 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup .NET 8 SDK
-        uses: actions/setup-dotnet@v4
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
-          dotnet-version: '8.0.x'
+          targets: x86_64-pc-windows-msvc
 
-      - name: Read and validate app version
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Read app version from Cargo.toml
         shell: pwsh
         run: |
-          [xml]$project = Get-Content "AEDictation.csproj"
-          $appVersion = $project.Project.PropertyGroup.Version
-          if (-not $appVersion) {
-            throw "Version was not found in AEDictation.csproj"
-          }
-
+          $line = Select-String -Path "Cargo.toml" -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1
+          if (-not $line) { throw "Version not found in Cargo.toml" }
+          $appVersion = $line.Matches[0].Groups[1].Value
           if ("${{ github.ref_type }}" -eq "tag") {
             $tagVersion = "${{ github.ref_name }}".TrimStart("v")
             if ($tagVersion -ne $appVersion) {
-              throw "Release tag v$tagVersion does not match project version $appVersion"
+              throw "Release tag v$tagVersion does not match Cargo.toml version $appVersion"
             }
           }
-
           "APP_VERSION=$appVersion" >> $env:GITHUB_ENV
-          Write-Host "Building AEDictation version $appVersion"
+          Write-Host "Building AEDictation (Rust) v$appVersion"
 
-      - name: Publish AEDictation (win-x64)
+      - name: Build release binary (x86_64-pc-windows-msvc)
         shell: pwsh
         run: |
-          dotnet publish AEDictation.csproj -c Release -r win-x64 -o out
-          if ($LASTEXITCODE -ne 0) {
-            throw "dotnet publish failed with exit code $LASTEXITCODE"
-          }
+          cargo build --release --target x86_64-pc-windows-msvc
+          if ($LASTEXITCODE -ne 0) { throw "cargo build failed" }
+          New-Item -ItemType Directory -Force -Path "out" | Out-Null
+          Copy-Item "target\x86_64-pc-windows-msvc\release\AEDictation.exe" "out\AEDictation.exe" -Force
 
       - name: Build Installer with Inno Setup
         shell: pwsh
@@ -60,14 +59,8 @@ jobs:
             choco install innosetup -y --no-progress
             $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
           }
-          if (-not (Test-Path $iscc)) {
-            throw "ISCC.exe not found after installation."
-          }
-
           & $iscc "/DAppVersion=$env:APP_VERSION" "installer\aedictation.iss"
-          if ($LASTEXITCODE -ne 0) {
-            throw "ISCC.exe failed with exit code $LASTEXITCODE"
-          }
+          if ($LASTEXITCODE -ne 0) { throw "ISCC.exe failed" }
 
       - name: Upload Installer (AEDictation-Setup)
         uses: actions/upload-artifact@v4
@@ -83,28 +76,11 @@ jobs:
           path: out\
           if-no-files-found: error
 
-      - name: Prepare release assets
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: actions/download-artifact@v4
-        with:
-          path: release-assets
-
-      - name: Package portable build
+      - name: Package & Publish Release
         if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         run: |
-          $portable = "release-assets\AEDictation-portable"
-          if (-not (Test-Path $portable)) {
-            throw "Portable artifact was not downloaded."
-          }
-
-          $setup = Get-ChildItem "release-assets\AEDictation-Setup\*.exe" -File | Select-Object -First 1
-          if (-not $setup) {
-            throw "Installer executable was not found."
-          }
-
-          Compress-Archive -Path "$portable\*" -DestinationPath "release-assets\AEDictation-portable-win-x64.zip" -Force
-          "SETUP_PATH=$($setup.FullName)" >> $env:GITHUB_ENV
+          Compress-Archive -Path "out\*" -DestinationPath "dist\AEDictation-portable-win-x64.zip" -Force
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
@@ -114,5 +90,5 @@ jobs:
           name: AEDictation ${{ github.ref_name }}
           generate_release_notes: true
           files: |
-            ${{ env.SETUP_PATH }}
-            release-assets/AEDictation-portable-win-x64.zip
+            dist/AEDictation-Setup-*.exe
+            dist/AEDictation-portable-win-x64.zip

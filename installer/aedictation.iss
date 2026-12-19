@@ -1,9 +1,9 @@
-; Inno Setup script for AEDictation
-; AppVersion is supplied by the GitHub Actions build from AEDictation.csproj
+; Inno Setup script for AEDictation (100% Native Rust)
+; Standalone single executable — no .NET runtime required!
 
 #define AppName "AEDictation"
 #ifndef AppVersion
-  #define AppVersion "0.0.0"
+  #define AppVersion "2.3.1"
 #endif
 #define AppExe "AEDictation.exe"
 #define AppPublisher "AEDictation"
@@ -14,12 +14,12 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppVerName={#AppName} {#AppVersion}
 AppPublisher={#AppPublisher}
-AppPublisherURL=https://github.com/Elmoshy/AEDictation
-AppSupportURL=https://github.com/Elmoshy/AEDictation/issues
-AppUpdatesURL=https://github.com/Elmoshy/AEDictation/releases
+AppPublisherURL=https://github.com/Elmoshy/aedictation
+AppSupportURL=https://github.com/Elmoshy/aedictation/issues
+AppUpdatesURL=https://github.com/Elmoshy/aedictation/releases
 VersionInfoVersion={#AppVersion}.0
 VersionInfoCompany={#AppPublisher}
-VersionInfoDescription=AEDictation Setup
+VersionInfoDescription=AEDictation Setup (Rust)
 VersionInfoProductName={#AppName}
 VersionInfoProductVersion={#AppVersion}
 VersionInfoCopyright=MIT License
@@ -51,7 +51,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "startup"; Description: "Start AEDictation automatically with Windows"; GroupDescription: "Startup:"
 
 [Files]
-Source: "..\out\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\out\{#AppExe}"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
