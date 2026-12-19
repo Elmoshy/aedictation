@@ -17,7 +17,7 @@ use hotkeys::{validate_actions, HotkeyEvent, HotkeyService};
 use models::{ActionItem, ActionType, AppSettings, TranscriptEntry};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tray::{TrayEvent, TrayIcon};
 use ui::indicator::IndicatorOverlay;

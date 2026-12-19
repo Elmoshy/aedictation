@@ -89,7 +89,7 @@ impl SettingsView {
                 egui::Frame::none()
                     .fill(palette.top_bar_bg)
                     .inner_margin(egui::Margin::symmetric(16.0, 8.0))
-                    .stroke(Stroke::new(1.0, palette.divider)),
+                    .stroke(Stroke::new(1.0_f32, palette.divider)),
             )
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
@@ -149,7 +149,7 @@ impl SettingsView {
                 egui::Frame::none()
                     .fill(palette.sidebar_bg)
                     .inner_margin(egui::Margin::symmetric(8.0, 12.0))
-                    .stroke(Stroke::new(1.0, palette.divider)),
+                    .stroke(Stroke::new(1.0_f32, palette.divider)),
             )
             .show(ctx, |ui| {
                 let nav_items = [
@@ -544,6 +544,7 @@ impl SettingsView {
         );
         ui.add_space(12.0);
 
+        let action_count = s.actions.len();
         for (idx, item) in s.actions.iter_mut().enumerate() {
             card(ui, p, |ui| {
                 ui.horizontal(|ui| {
@@ -572,7 +573,7 @@ impl SettingsView {
                             }
                         });
                     ui.label(RichText::new(item.shortcut_text()).monospace().color(p.accent));
-                    if s.actions.len() > 1 && ui.small_button("Remove").clicked() {
+                    if action_count > 1 && ui.small_button("Remove").clicked() {
                         remove_idx = Some(idx);
                     }
                 });
@@ -764,7 +765,7 @@ fn card(ui: &mut egui::Ui, p: &Palette, add_contents: impl FnOnce(&mut egui::Ui)
     egui::Frame::none()
         .fill(p.card_bg)
         .rounding(Rounding::same(12.0))
-        .stroke(Stroke::new(1.0, p.card_border))
+        .stroke(Stroke::new(1.0_f32, p.card_border))
         .inner_margin(egui::Margin::same(14.0))
         .show(ui, |ui| {
             ui.set_min_width(ui.available_width());

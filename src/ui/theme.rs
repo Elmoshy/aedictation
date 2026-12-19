@@ -78,18 +78,18 @@ impl Palette {
         visuals.panel_fill = self.shell_bg;
         visuals.window_fill = self.card_bg;
         visuals.window_rounding = Rounding::same(12.0);
-        visuals.window_stroke = Stroke::new(1.0, self.card_border);
+        visuals.window_stroke = Stroke::new(1.0_f32, self.card_border);
         visuals.widgets.noninteractive.bg_fill = self.card_bg;
-        visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0, self.fg);
+        visuals.widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, self.fg);
         visuals.widgets.inactive.bg_fill = self.field_bg;
-        visuals.widgets.inactive.fg_stroke = Stroke::new(1.0, self.fg);
+        visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, self.fg);
         visuals.widgets.inactive.rounding = Rounding::same(8.0);
         visuals.widgets.hovered.bg_fill = self.accent_tint;
-        visuals.widgets.hovered.fg_stroke = Stroke::new(1.0, self.accent);
+        visuals.widgets.hovered.fg_stroke = Stroke::new(1.0_f32, self.accent);
         visuals.widgets.hovered.rounding = Rounding::same(8.0);
         visuals.widgets.active.bg_fill = self.accent;
         visuals.widgets.active.fg_stroke = Stroke::new(
-            1.0,
+            1.0_f32,
             if self.dark {
                 Color32::from_rgb(0x0B, 0x0F, 0x10)
             } else {
@@ -98,7 +98,7 @@ impl Palette {
         );
         visuals.widgets.active.rounding = Rounding::same(8.0);
         visuals.selection.bg_fill = self.accent_tint;
-        visuals.selection.stroke = Stroke::new(1.0, self.accent);
+        visuals.selection.stroke = Stroke::new(1.0_f32, self.accent);
         ctx.set_visuals(visuals);
     }
 }

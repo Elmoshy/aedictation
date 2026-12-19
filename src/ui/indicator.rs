@@ -157,7 +157,7 @@ impl IndicatorOverlay {
                         pill_rect,
                         Rounding::same(17.0),
                         palette.pill_bg,
-                        Stroke::new(1.0, palette.pill_border),
+                        Stroke::new(1.0_f32, palette.pill_border),
                     );
 
                     match &self.state {
@@ -227,7 +227,7 @@ impl IndicatorOverlay {
                                     palette.accent.b(),
                                     alpha,
                                 );
-                                painter.line_segment([p0, p1], Stroke::new(2.0, col));
+                                painter.line_segment([p0, p1], Stroke::new(2.0_f32, col));
                             }
                             painter.text(
                                 Pos2::new(pill_rect.left() + 36.0, pill_rect.center().y),

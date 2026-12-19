@@ -190,12 +190,12 @@ impl AudioService {
                         std::mem::size_of::<WAVEINCAPSW>() as u32,
                     );
                     let name = if r == 0 {
-                        let end = caps
-                            .szPname
+                        let sz_pname = std::ptr::addr_of!(caps.szPname).read_unaligned();
+                        let end = sz_pname
                             .iter()
                             .position(|&c| c == 0)
-                            .unwrap_or(caps.szPname.len());
-                        let s = String::from_utf16_lossy(&caps.szPname[..end]).trim().to_string();
+                            .unwrap_or(sz_pname.len());
+                        let s = String::from_utf16_lossy(&sz_pname[..end]).trim().to_string();
                         if s.is_empty() {
                             format!("Microphone {}", i + 1)
                         } else {
@@ -428,7 +428,8 @@ unsafe extern "system" fn wave_in_callback(
     _dw_param2: usize,
 ) {
     use std::mem::size_of;
-    use windows_sys::Win32::Media::Audio::{waveInAddBuffer, WAVEHDR, WIM_DATA};
+    use windows_sys::Win32::Media::Audio::{waveInAddBuffer, WAVEHDR};
+    const WIM_DATA: u32 = 0x3C0;
 
     if u_msg != WIM_DATA || dw_instance == 0 || dw_param1 == 0 {
         return;
