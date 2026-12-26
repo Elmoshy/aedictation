@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -11,8 +11,8 @@
     <Version>2.3.1</Version>
     <FileVersion>2.3.1.0</FileVersion>
     <AssemblyVersion>2.3.1.0</AssemblyVersion>
-    <Product>AEDictation</Product>
-    <AssemblyTitle>AEDictation</AssemblyTitle>
+    <Product>ÆDICTATION</Product>
+    <AssemblyTitle>ÆDICTATION</AssemblyTitle>
     <Description>Fast Arabic and English voice typing for Windows</Description>
     <Company>AEDictation</Company>
     <Copyright>MIT License</Copyright>

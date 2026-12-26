@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -136,7 +136,7 @@ namespace AEDictation
             var title = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(11, 0, 0, 0) };
             title.Children.Add(new TextBlock
             {
-                Text = "AEDictation",
+                Text = "ÆDICTATION",
                 FontFamily = (FontFamily)dict["TrayHeadFont"],
                 FontSize = 14.5,
                 FontWeight = FontWeights.SemiBold,

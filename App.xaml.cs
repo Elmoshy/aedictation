@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Threading;
@@ -246,7 +246,7 @@ namespace AEDictation
             _tray = new Forms.NotifyIcon
             {
                 Icon = _icon,
-                Text = "AEDictation",
+                Text = "ÆDICTATION",
                 Visible = true
             };
             _tray.MouseUp += (s, e) =>
