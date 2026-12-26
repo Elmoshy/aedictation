@@ -1,7 +1,7 @@
-; Inno Setup script for AEDictation
+﻿; Inno Setup script for AEDictation
 ; AppVersion is supplied by the GitHub Actions build from AEDictation.csproj
 
-#define AppName "AEDictation"
+#define AppName "ÆDICTATION"
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
@@ -23,8 +23,9 @@ VersionInfoDescription=AEDictation Setup
 VersionInfoProductName={#AppName}
 VersionInfoProductVersion={#AppVersion}
 VersionInfoCopyright=MIT License
-DefaultDirName={autopf}\{#AppName}
-DefaultGroupName={#AppName}
+; the install folder stays ASCII so an upgrade replaces the old copy instead of sitting beside it
+DefaultDirName={autopf}\AEDictation
+DefaultGroupName=AEDictation
 DisableProgramGroupPage=yes
 OutputDir=..\dist
 OutputBaseFilename=AEDictation-Setup-{#AppVersion}
@@ -48,10 +49,15 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
-Name: "startup"; Description: "Start AEDictation automatically with Windows"; GroupDescription: "Startup:"
+Name: "startup"; Description: "Start ÆDICTATION automatically with Windows"; GroupDescription: "Startup:"
 
 [Files]
 Source: "..\out\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+[InstallDelete]
+; shortcuts from the builds that wrote the name in plain ASCII
+Type: files; Name: "{autoprograms}\AEDictation.lnk"
+Type: files; Name: "{autodesktop}\AEDictation.lnk"
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
