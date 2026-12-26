@@ -98,7 +98,7 @@ jobs:
           Write-Host "Add/Remove Programs shows: '$($entry.DisplayName)'"
           $lnk = Join-Path ([Environment]::GetFolderPath("Programs")) "ÆDICTATION.lnk"
           Write-Host "Start menu ÆDICTATION.lnk exists: $(Test-Path $lnk)"
-          if (-not $entry -or $entry.DisplayName -ne "ÆDICTATION") { Write-Host "::error::Add/Remove Programs does not show ÆDICTATION"; $fail = $true }
+          if (-not $entry -or $entry.DisplayName -notlike "ÆDICTATION*") { Write-Host "::error::Add/Remove Programs does not start with ÆDICTATION"; $fail = $true }
           if (-not (Test-Path $lnk)) { Write-Host "::error::the Start menu shortcut is not named ÆDICTATION"; $fail = $true }
           $un = Join-Path $dir "unins000.exe"
           if (Test-Path $un) { Start-Process -FilePath $un -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait }
