@@ -73,7 +73,9 @@ jobs:
         shell: pwsh
         run: |
           $fail = $false
-          foreach ($f in (Get-ChildItem -Recurse -Include *.cs,*.xaml,*.iss,*.csproj)) {
+          # obj/ and bin/ hold generated files (AssemblyInfo.cs is written by MSBuild, not by us)
+          foreach ($f in (Get-ChildItem -Recurse -Include *.cs,*.xaml,*.iss,*.csproj |
+                          Where-Object { $_.FullName -notmatch '\\(obj|bin)\\' })) {
             $bytes = [IO.File]::ReadAllBytes($f.FullName)
             $text = [Text.Encoding]::UTF8.GetString($bytes)
             if ($text -match '[^\x00-\x7F]') {
