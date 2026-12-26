@@ -8,9 +8,9 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>AEDictation</AssemblyName>
     <RootNamespace>AEDictation</RootNamespace>
-    <Version>2.3.1</Version>
-    <FileVersion>2.3.1.0</FileVersion>
-    <AssemblyVersion>2.3.1.0</AssemblyVersion>
+    <Version>2.3.2</Version>
+    <FileVersion>2.3.2.0</FileVersion>
+    <AssemblyVersion>2.3.2.0</AssemblyVersion>
     <Product>ÆDICTATION</Product>
     <AssemblyTitle>ÆDICTATION</AssemblyTitle>
     <Description>Fast Arabic and English voice typing for Windows</Description>
