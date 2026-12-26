@@ -69,6 +69,41 @@ jobs:
             throw "ISCC.exe failed with exit code $LASTEXITCODE"
           }
 
+      - name: Verify the name Windows shows
+        shell: pwsh
+        run: |
+          $fail = $false
+          foreach ($f in (Get-ChildItem -Recurse -Include *.cs,*.xaml,*.iss,*.csproj)) {
+            $bytes = [IO.File]::ReadAllBytes($f.FullName)
+            $text = [Text.Encoding]::UTF8.GetString($bytes)
+            if ($text -match '[^\x00-\x7F]') {
+              $bom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+              if (-not $bom) { Write-Host "::error file=$($f.Name)::non-ASCII text without a UTF-8 BOM"; $fail = $true }
+            }
+          }
+          $utf16 = [Text.Encoding]::Unicode.GetString([IO.File]::ReadAllBytes((Resolve-Path "out\AEDictation.exe").Path))
+          $good = ([regex]::Matches($utf16, [regex]::Escape("ÆDICTATION"))).Count
+          $bad = ([regex]::Matches($utf16, [regex]::Escape("Ã†DICTATION"))).Count
+          Write-Host "AEDictation.exe: ÆDICTATION x$good, mojibake x$bad"
+          if ($good -lt 1) { Write-Host "::error::the exe carries no ÆDICTATION string"; $fail = $true }
+          if ($bad -ne 0) { Write-Host "::error::the exe carries the mojibake form"; $fail = $true }
+          $setup = (Get-ChildItem "dist\AEDictation-Setup-*.exe" | Select-Object -First 1).FullName
+          $dir = Join-Path $env:RUNNER_TEMP "aedictation-check"
+          Start-Process -FilePath $setup -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/CURRENTUSER","/DIR=$dir" -Wait
+          $entry = @()
+          foreach ($root in @("HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall","HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall")) {
+            $entry += Get-ChildItem $root | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.PSChildName -like "{8E4C8F0A*" }
+          }
+          $entry = $entry | Select-Object -First 1
+          Write-Host "Add/Remove Programs shows: '$($entry.DisplayName)'"
+          $lnk = Join-Path ([Environment]::GetFolderPath("Programs")) "ÆDICTATION.lnk"
+          Write-Host "Start menu ÆDICTATION.lnk exists: $(Test-Path $lnk)"
+          if (-not $entry -or $entry.DisplayName -ne "ÆDICTATION") { Write-Host "::error::Add/Remove Programs does not show ÆDICTATION"; $fail = $true }
+          if (-not (Test-Path $lnk)) { Write-Host "::error::the Start menu shortcut is not named ÆDICTATION"; $fail = $true }
+          $un = Join-Path $dir "unins000.exe"
+          if (Test-Path $un) { Start-Process -FilePath $un -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES" -Wait }
+          if ($fail) { exit 1 }
+
       - name: Upload Installer (AEDictation-Setup)
         uses: actions/upload-artifact@v4
         with:
