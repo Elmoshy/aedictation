@@ -46,7 +46,8 @@ Built as a native Windows utility with a compact desktop footprint, AEDictation 
 - Global hotkey activation from almost any Windows application.
 - Recognized text is pasted at the current cursor position.
 - Floating **Glacial Frost** indicator with waveform, recording timer, and processing/error states.
-- Instant cancellation with \`Escape\` while recording or transcribing.
+- Instant cancellation with `Escape` while recording or transcribing.
+- The text is pasted with Ctrl+V, and your previous clipboard contents are restored afterwards.
 
 ### Arabic and English control
 - Three language modes: **Arabic**, **English**, and **Arabic + English**.
@@ -57,7 +58,9 @@ Built as a native Windows utility with a compact desktop footprint, AEDictation 
 ### Audio capture and processing
 - Select a microphone or use the Windows default input device.
 - Refresh the available microphone list from Settings.
-- Configurable silence auto-stop: 0.8, 1.2, 1.8, or 2.5 seconds — or turn it off.
+- Configurable silence auto-stop: 0.8, 1.2, 1.8, or 2.5 seconds, or turn it off.
+- Auto-stop waits for speech first, so a quiet room does not end the recording before you start talking.
+- A recording stops at three minutes even if you keep speaking.
 - Leading and trailing silence trimming before upload.
 
 ### Productivity shortcuts
@@ -65,6 +68,12 @@ Built as a native Windows utility with a compact desktop footprint, AEDictation 
 - Calculator shortcut.
 - Media controls.
 - Keep dictation and everyday actions close to the keyboard.
+- If another app already owns a shortcut, the app falls back to a low-level keyboard hook and shows the state of each shortcut. Reserved combinations such as Win+L are refused.
+
+### Tray and startup
+- Start with Windows, from Settings or from the installer's startup task.
+- Tray menu with Settings, copy the last transcript, open the log file, and exit.
+- Single instance: launching the app again does not start a second copy. Start it with `--settings` to open Settings directly.
 
 ### Desktop experience
 - Native Windows system-tray workflow.
@@ -78,6 +87,9 @@ Built as a native Windows utility with a compact desktop footprint, AEDictation 
 - Check GitHub Releases for available updates.
 - Optional automatic provider fallback when a provider is unavailable, rate-limited, overloaded, or times out.
 - Brief status notice when fallback is used.
+- Transient network errors and 429/5xx responses are retried up to three times before the app switches provider.
+- If the selected Gemini model is retired or busy, the app retries with `gemini-3.5-transcribe` and keeps that model.
+- The diagnostic log rotates at 512 KB, keeping one previous file next to it.
 
 ## ☁️ Speech providers
 
@@ -85,10 +97,10 @@ Choose a provider in **Settings → Provider**. Each provider has its own API-ke
 
 | Provider | Supported model / mode | Best suited for |
 |---|---|---|
-| **Google Gemini** | \`gemini-transcribe-1\` | Flexible transcription with a free-tier offering, subject to Google's limits |
-| **Groq** | \`whisper-large-v3-turbo\` | Low-latency transcription |
-| **Deepgram** | \`nova-3\` | Speech recognition with Egyptian Arabic language support |
-| **OpenAI** | \`gpt-transcribe\` | High-quality multilingual transcription |
+| **Google Gemini** | `gemini-transcribe-1` | Flexible transcription with a free-tier offering, subject to Google's limits |
+| **Groq** | `whisper-large-v3-turbo` | Low-latency transcription |
+| **Deepgram** | `nova-3` | Speech recognition with Egyptian Arabic language support |
+| **OpenAI** | `gpt-transcribe` | High-quality multilingual transcription |
 
 Provider models, availability, pricing, and free-tier limits can change. Check each provider's current documentation before choosing a model or estimating usage costs.
 
@@ -97,7 +109,7 @@ Provider models, availability, pricing, and free-tier limits can change. Check e
 - **Gemini** — uses language-specific transcription instructions for Arabic and English. The application includes fallback handling for selected unavailable or temporarily failing model responses.
 - **Groq** — uses the Whisper-compatible language parameter to guide transcription.
 - **Deepgram** — supports Arabic (including Egyptian Arabic), English, and multilingual modes through its language settings.
-- **OpenAI** — supports the transcription models exposed by the application, including \`gpt-transcribe\`, \`gpt-4o-mini-transcribe\`, \`gpt-4o-transcribe\`, and \`whisper-1\`.
+- **OpenAI** — supports the transcription models exposed by the application, including `gpt-transcribe`, `gpt-4o-mini-transcribe`, `gpt-4o-transcribe`, and `whisper-1`.
 
 ### Automatic provider fallback
 
@@ -134,7 +146,7 @@ Open the [latest GitHub Release](https://github.com/Elmoshy/aedictation/releases
 | Package | Description |
 |---|---|
 | **AEDictation Setup** | Recommended installer. Adds Start Menu shortcuts and offers optional desktop and startup shortcuts, with an uninstaller |
-| **Portable ZIP** | Extract the archive and run \`AEDictation.exe\` without using the installer |
+| **Portable ZIP** | Extract the archive and run `AEDictation.exe` without using the installer |
 
 ### 2. Install the .NET runtime
 
@@ -175,9 +187,9 @@ AEDictation is designed to keep the application itself out of the business of co
 
 - **No application telemetry** — AEDictation does not include an application analytics or telemetry service.
 - **Direct provider requests** — audio is sent from your PC to the speech provider you selected; AEDictation does not route it through its own transcription server.
-- **Protected API keys** — credentials are encrypted using Windows Data Protection API (DPAPI) and stored in your user profile at \`%APPDATA%\\AEDictation\\settings.json\`.
+- **Protected API keys** — credentials are encrypted using Windows Data Protection API (DPAPI) and stored in your user profile at `%APPDATA%\AEDictation\settings.json`.
 - **Private transcript history** — the last 10 transcripts are held in memory for the current session and cleared when the application exits.
-- **Private logs by default** — transcript text is not written to \`dictate.log\` unless you explicitly enable the relevant option under Settings → About.
+- **Private logs by default** — transcript text is not written to `dictate.log` unless you explicitly enable the relevant option under Settings → About.
 
 ### Understand the cloud processing flow
 
@@ -212,28 +224,28 @@ AEDictation is a .NET 8 WPF application.
 
 ### Clone the repository
 
-\`\`\`powershell
+```powershell
 git clone https://github.com/Elmoshy/aedictation.git
 cd aedictation
-\`\`\`
+```
 
 ### Publish the Windows application
 
-\`\`\`powershell
+```powershell
 dotnet publish AEDictation.csproj -c Release -r win-x64 -o out
-\`\`\`
+```
 
 ### Build the installer
 
 The installer is built with **Inno Setup 6**. After publishing the application, install Inno Setup 6 and run:
 
-\`\`\`powershell
-& "C:\\Program Files (x86)\\Inno Setup 6\\ISCC.exe" "installer\\aedictation.iss"
-\`\`\`
+```powershell
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "installer\aedictation.iss"
+```
 
 ### Continuous integration
 
-GitHub Actions handles automated builds. Pushing to the \`main\` branch or pushing a tag matching \`v*\` triggers the workflow:
+GitHub Actions handles automated builds. A push to `main` or `master`, a tag matching `v*`, or a manual run starts the workflow. The version in `AEDictation.csproj` drives the build, and a release tag must match it:
 
 [View the build workflow](https://github.com/Elmoshy/aedictation/actions/workflows/build.yml)
 
