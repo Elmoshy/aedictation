@@ -47,7 +47,7 @@ Built as a native Windows utility with a compact desktop footprint, AEDictation 
 - Recognized text is pasted at the current cursor position.
 - Floating **Glacial Frost** indicator with waveform, recording timer, and processing/error states.
 - Instant cancellation with `Escape` while recording or transcribing.
-- The text is pasted with Ctrl+V, and your previous clipboard contents are restored afterwards.
+- The transcript is written to the Windows clipboard natively, checked before Ctrl+V (and written again if another app replaced it), then pasted; your previous clipboard text is restored afterwards when it is still unchanged.
 
 ### Arabic and English control
 - Three language modes: **Arabic**, **English**, and **Arabic + English**.
@@ -80,7 +80,7 @@ Built as a native Windows utility with a compact desktop footprint, AEDictation 
 - Frameless interface with dark and light themes.
 - Compact, collapsible settings sidebar.
 - Atomic, crash-safe settings writes.
-- Last 10 transcripts kept in memory for the current session, with one-click copying.
+- Last 10 transcripts kept in the app's own local history, with one-click copying and Copy Last that still works after a restart.
 
 ### Reliability and diagnostics
 - Test an API key from Settings without performing a transcription.
@@ -188,7 +188,7 @@ AEDictation is designed to keep the application itself out of the business of co
 - **No application telemetry** — AEDictation does not include an application analytics or telemetry service.
 - **Direct provider requests** — audio is sent from your PC to the speech provider you selected; AEDictation does not route it through its own transcription server.
 - **Protected API keys** — credentials are encrypted using Windows Data Protection API (DPAPI) and stored in your user profile at `%APPDATA%\AEDictation\settings.json`.
-- **Private transcript history** — the last 10 transcripts are held in memory for the current session and cleared when the application exits.
+- **Local transcript history** — the last 10 transcripts are kept in `%APPDATA%\AEDictation\history.json` so Copy Last works across restarts; **Clear history** in Settings deletes the file.
 - **Private logs by default** — transcript text is not written to `dictate.log` unless you explicitly enable the relevant option under Settings → About.
 
 ### Understand the cloud processing flow

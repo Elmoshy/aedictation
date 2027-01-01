@@ -768,6 +768,35 @@ namespace AEDictation
                 }
             }
 
+            // True only when the clipboard currently holds exactly this text. Reading another
+            // app's delayed text can block, so skip the read when its owner is unresponsive.
+            public static bool HasText(string text)
+            {
+                if (text == null) text = "";
+                if (!IsOwnerResponsive()) return false;
+                if (!Open(120)) return false;
+                try
+                {
+                    byte[] uni = ReadFormat(CF_UNICODETEXT);
+                    if (uni == null || uni.Length < 2) return false;
+                    int chars = uni.Length / 2;
+                    if (chars > 0 && uni[uni.Length - 2] == 0 && uni[uni.Length - 1] == 0) chars--;
+                    string cur = Encoding.Unicode.GetString(uni, 0, chars * 2);
+                    return string.Equals(cur, text, StringComparison.Ordinal);
+                }
+                catch { return false; }
+                finally { CloseClipboard(); }
+            }
+
+            // "If the transcript is not on the clipboard, put it there", then confirm it stuck.
+            // Setting our own eager text never needs the previous owner to render anything,
+            // so this stays fast even when the old clipboard owner is busy.
+            public static bool EnsureText(string text, int timeoutMs)
+            {
+                if (!SetTextWithRetry(text, timeoutMs)) return false;
+                return HasText(text);
+            }
+
             private static bool TrySetText(string text)
             {
                 if (!Open(0)) return false;
@@ -921,9 +950,10 @@ namespace AEDictation
             // 1) Keep the previous clipboard text so it can be put back after the paste.
             ClipboardSnapshot snap = await CaptureSnapshotAsync().ConfigureAwait(false);
 
-            // 2) Put the transcript on the clipboard eagerly, retrying only for a bounded time.
+            // 2) Make sure the transcript is on the clipboard: if it is missing, put it there
+            //    eagerly, retrying only for a bounded time, and confirm it really stuck.
             var swSet = Stopwatch.StartNew();
-            bool set = await Task.Run(() => Native.SetTextWithRetry(text, 2000)).ConfigureAwait(false);
+            bool set = await Task.Run(() => Native.EnsureText(text, 2000)).ConfigureAwait(false);
             swSet.Stop();
             result.ClipboardSet = set;
             if (!set)
@@ -937,6 +967,19 @@ namespace AEDictation
 
             // 3) Paste into the focused window. Always release Ctrl and V in finally.
             await Task.Delay(40).ConfigureAwait(false);
+            // Last check right before Ctrl+V: if another app replaced the clipboard in the
+            // meantime, put the transcript back instead of pasting the wrong content.
+            if (!await Task.Run(() => Native.HasText(text)).ConfigureAwait(false))
+            {
+                bool again = await Task.Run(() => Native.EnsureText(text, 800)).ConfigureAwait(false);
+                if (!again)
+                {
+                    result.Error = "clipboard lost the transcript before paste";
+                    return result;
+                }
+                seq = Native.Sequence();
+                await Task.Delay(20).ConfigureAwait(false);
+            }
             try
             {
                 Keys.Send(0x11, false);

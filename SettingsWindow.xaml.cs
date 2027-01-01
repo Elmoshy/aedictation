@@ -519,6 +519,7 @@ namespace AEDictation
         {
             _history.Clear();
             _historyView.Clear();
+            HistoryStore.Clear();
             UpdateHistoryEmptyState();
         }
 

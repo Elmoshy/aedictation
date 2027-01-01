@@ -36,6 +36,7 @@ namespace AEDictation
             DispatcherUnhandledException += (s, ex) => { Log.Write("unhandled: " + ex.Exception); ex.Handled = true; };
 
             _s = AppSettings.Load();
+            _history.AddRange(HistoryStore.Load());
             _audio = new AudioService();
             _ind = new IndicatorWindow();
             _ind.SetTheme(_s.Theme != "light");
@@ -48,7 +49,10 @@ namespace AEDictation
             _hk.RegisterAll(_s.Actions);
 
             BuildTray();
-            Log.Write("started v2.3.0");
+            Version appVer = typeof(App).Assembly.GetName().Version;
+            Log.Write("started v" + (appVer != null
+                ? appVer.Major + "." + appVer.Minor + "." + Math.Max(0, appVer.Build)
+                : "?"));
 
             if (_s.KeyDecryptWarning)
                 _ind.ShowError("Some saved API keys could not be decrypted. Re-enter them in Settings.");
@@ -207,6 +211,7 @@ namespace AEDictation
                         Text = text
                     });
                     if (_history.Count > 10) _history.RemoveAt(_history.Count - 1);
+                    HistoryStore.Save(_history);
 
                     if (!pasted.Pasted)
                     {

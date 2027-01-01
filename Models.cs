@@ -286,6 +286,77 @@ namespace AEDictation
         }
     }
 
+    // The app's own store of the latest transcripts, independent of the Windows
+    // clipboard and of the current process: Copy Last and the History tab keep
+    // working after a restart, and Clear History deletes the file.
+    public static class HistoryStore
+    {
+        public const int MaxEntries = 10;
+        private static readonly JsonSerializerOptions Opt = new JsonSerializerOptions { WriteIndented = true };
+
+        public static string FilePath => Path.Combine(AppSettings.Dir, "history.json");
+
+        public static List<TranscriptEntry> Load()
+        {
+            var list = new List<TranscriptEntry>();
+            try
+            {
+                if (!File.Exists(FilePath)) return list;
+                var loaded = JsonSerializer.Deserialize<List<TranscriptEntry>>(File.ReadAllText(FilePath), Opt);
+                if (loaded != null)
+                {
+                    foreach (var e in loaded)
+                    {
+                        if (e == null || string.IsNullOrEmpty(e.Text)) continue;
+                        list.Add(e);
+                        if (list.Count >= MaxEntries) break;
+                    }
+                }
+            }
+            catch (Exception e) { Log.Write("history load failed: " + e.Message); }
+            return list;
+        }
+
+        public static void Save(List<TranscriptEntry> history)
+        {
+            try
+            {
+                Directory.CreateDirectory(AppSettings.Dir);
+                var take = new List<TranscriptEntry>();
+                if (history != null)
+                {
+                    foreach (var e in history)
+                    {
+                        if (e == null) continue;
+                        take.Add(e);
+                        if (take.Count >= MaxEntries) break;
+                    }
+                }
+                // Write to a temp file first, like settings.json, so a crash mid-write
+                // cannot leave a truncated history behind.
+                string tmp = FilePath + ".tmp";
+                File.WriteAllText(tmp, JsonSerializer.Serialize(take, Opt));
+                if (File.Exists(FilePath))
+                {
+                    try { File.Replace(tmp, FilePath, null, true); }
+                    catch
+                    {
+                        File.Copy(tmp, FilePath, true);
+                        try { File.Delete(tmp); } catch { }
+                    }
+                }
+                else File.Move(tmp, FilePath);
+            }
+            catch (Exception e) { Log.Write("history save failed: " + e.Message); }
+        }
+
+        public static void Clear()
+        {
+            try { if (File.Exists(FilePath)) File.Delete(FilePath); }
+            catch (Exception e) { Log.Write("history clear failed: " + e.Message); }
+        }
+    }
+
     /// <summary>
     /// Encrypts API keys with the Windows Data Protection API (crypt32), so a
     /// copied settings.json cannot be read on another PC or by another user.
