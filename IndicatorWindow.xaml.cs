@@ -62,7 +62,12 @@ namespace AEDictation
             }
             _t = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(50) };
             _t.Tick += OnTick;
+        }
 
+        // Infinite animations keep the WPF media timer awake even while the pill is
+        // hidden, so start them only while recording and clear every clock on hide.
+        private void StartDotPulse()
+        {
             var dotPulse = new DoubleAnimation(1.0, 0.25, TimeSpan.FromMilliseconds(700))
             {
                 AutoReverse = true,
@@ -76,6 +81,31 @@ namespace AEDictation
                 RepeatBehavior = RepeatBehavior.Forever,
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
             });
+        }
+
+        private void StopDotPulse()
+        {
+            Dot.BeginAnimation(OpacityProperty, null);
+            DotGlow.BeginAnimation(OpacityProperty, null);
+        }
+
+        // Clear every animation clock after the pill has faded out. A held animation
+        // (FillBehavior.HoldEnd) or a forever animation otherwise keeps ticking at
+        // 60 Hz for the whole idle lifetime of the tray app.
+        private void StopAllAnimations()
+        {
+            StopDotPulse();
+            Spin.BeginAnimation(RotateTransform.AngleProperty, null);
+            Shift.BeginAnimation(TranslateTransform.XProperty, null);
+            Shift.BeginAnimation(TranslateTransform.YProperty, null);
+            PillScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            PillScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            Pill.BeginAnimation(WidthProperty, null);
+            BeginAnimation(OpacityProperty, null);
+            Shift.X = 0;
+            Shift.Y = 0;
+            PillScale.ScaleX = 1;
+            PillScale.ScaleY = 1;
         }
 
         protected override void OnSourceInitialized(EventArgs e)
@@ -126,6 +156,7 @@ namespace AEDictation
             Timer.Text = "0:00";
             Panel(RecPanel);
             Spin.BeginAnimation(RotateTransform.AngleProperty, null);
+            StartDotPulse();
             Appear(124);
             _t.Start();
         }
@@ -134,6 +165,7 @@ namespace AEDictation
         {
             _gen++;
             _t.Stop();
+            StopDotPulse();
             Panel(BusyPanel);
             Appear(110);
             Spin.BeginAnimation(RotateTransform.AngleProperty,
@@ -172,6 +204,7 @@ namespace AEDictation
         {
             _gen++;
             _t.Stop();
+            StopDotPulse();
             Spin.BeginAnimation(RotateTransform.AngleProperty, null);
             if (text == null) text = "";
             text = text.Replace("\r", " ").Replace("\n", " ");
@@ -278,8 +311,8 @@ namespace AEDictation
             await Task.Delay(200);
             if (g == _gen)
             {
-                Spin.BeginAnimation(RotateTransform.AngleProperty, null);
                 Hide();
+                StopAllAnimations();
             }
         }
 
