@@ -72,7 +72,7 @@ Built as a native Windows utility with a compact desktop footprint, AEDictation 
 
 ### Tray and startup
 - Start with Windows, from Settings or from the installer's startup task.
-- Tray menu with Settings, copy the last transcript, open the log file, and exit.
+- Tray menu with Settings, copy the last transcript, retry the last recording, open the log file, and exit.
 - Single instance: launching the app again does not start a second copy. Start it with `--settings` to open Settings directly.
 
 ### Desktop experience
@@ -89,6 +89,7 @@ Built as a native Windows utility with a compact desktop footprint, AEDictation 
 - Brief status notice when fallback is used.
 - Transient network errors and 429/5xx responses are retried up to three times before the app switches provider.
 - If the selected Gemini model is retired or busy, the app retries with `gemini-3.5-transcribe` and keeps that model.
+- **Retry Last Recording** — each recording is saved to `%APPDATA%\AEDictation\last-recording.wav` before the network call. If transcription fails, is cancelled, or the app restarts, the tray menu re-transcribes that recording without speaking again and pastes it into the window you were using. The file is deleted once a transcription succeeds.
 - The diagnostic log rotates at 512 KB, keeping one previous file next to it.
 
 ## ☁️ Speech providers
@@ -189,6 +190,7 @@ AEDictation is designed to keep the application itself out of the business of co
 - **Direct provider requests** — audio is sent from your PC to the speech provider you selected; AEDictation does not route it through its own transcription server.
 - **Protected API keys** — credentials are encrypted using Windows Data Protection API (DPAPI) and stored in your user profile at `%APPDATA%\AEDictation\settings.json`.
 - **Local transcript history** — the last 10 transcripts are kept in `%APPDATA%\AEDictation\history.json` so Copy Last works across restarts; **Clear history** in Settings deletes the file.
+- **Local last recording** — the most recent recording is kept as `%APPDATA%\AEDictation\last-recording.wav` so it can be retried, and is deleted as soon as a transcription succeeds.
 - **Private logs by default** — transcript text is not written to `dictate.log` unless you explicitly enable the relevant option under Settings → About.
 
 ### Understand the cloud processing flow

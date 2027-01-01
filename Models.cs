@@ -286,6 +286,81 @@ namespace AEDictation
         }
     }
 
+    // The latest recording as a WAV file (16 kHz mono 16-bit), saved right after
+    // recording stops and deleted once transcription succeeds. It survives network
+    // failures, cancellations and app restarts so the tray menu can retry it
+    // without asking the user to speak again.
+    public static class LastRecording
+    {
+        private const int WavHeaderBytes = 44;
+
+        public static string FilePath => Path.Combine(AppSettings.Dir, "last-recording.wav");
+
+        public static bool Exists()
+        {
+            try { return File.Exists(FilePath) && new FileInfo(FilePath).Length > WavHeaderBytes + 2; }
+            catch { return false; }
+        }
+
+        public static void Save(byte[] pcm)
+        {
+            if (pcm == null || pcm.Length == 0) return;
+            try
+            {
+                Directory.CreateDirectory(AppSettings.Dir);
+                byte[] wav = SpeechToTextService.BuildWav(pcm);
+                string tmp = FilePath + ".tmp";
+                File.WriteAllBytes(tmp, wav);
+                if (File.Exists(FilePath))
+                {
+                    try { File.Replace(tmp, FilePath, null, true); }
+                    catch
+                    {
+                        File.Copy(tmp, FilePath, true);
+                        try { File.Delete(tmp); } catch { }
+                    }
+                }
+                else File.Move(tmp, FilePath);
+                Log.Write("last recording saved: " + (pcm.Length / 2 / AudioService.SampleRate)
+                    + "s, " + (pcm.Length / 1024) + " KB pcm");
+            }
+            catch (Exception e) { Log.Write("last recording save failed: " + e.Message); }
+        }
+
+        public static bool TryLoad(out byte[] pcm)
+        {
+            pcm = null;
+            try
+            {
+                if (!File.Exists(FilePath)) return false;
+                byte[] wav = File.ReadAllBytes(FilePath);
+                if (wav.Length <= WavHeaderBytes + 2) return false;
+                if (wav[0] != 'R' || wav[1] != 'I' || wav[2] != 'F' || wav[3] != 'F'
+                    || wav[8] != 'W' || wav[9] != 'A' || wav[10] != 'V' || wav[11] != 'E')
+                {
+                    Log.Write("last recording file is not a WAV; ignoring it");
+                    return false;
+                }
+                int len = wav.Length - WavHeaderBytes;
+                pcm = new byte[len];
+                Buffer.BlockCopy(wav, WavHeaderBytes, pcm, 0, len);
+                return true;
+            }
+            catch (Exception e)
+            {
+                Log.Write("last recording load failed: " + e.Message);
+                pcm = null;
+                return false;
+            }
+        }
+
+        public static void Delete()
+        {
+            try { if (File.Exists(FilePath)) File.Delete(FilePath); }
+            catch (Exception e) { Log.Write("last recording delete failed: " + e.Message); }
+        }
+    }
+
     // The app's own store of the latest transcripts, independent of the Windows
     // clipboard and of the current process: Copy Last and the History tab keep
     // working after a restart, and Clear History deletes the file.

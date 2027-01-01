@@ -24,6 +24,7 @@ namespace AEDictation
         private bool _busy;
         private bool _stopping;
         private Stopwatch _recSw;
+        private IntPtr _retryFocus;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -184,9 +185,43 @@ namespace AEDictation
                     return;
                 }
 
-                _busy = true;
-                _cts = new CancellationTokenSource();
-                var token = _cts.Token;
+                // Keep the WAV on disk before the network call so a failed or
+                // cancelled transcription can be retried from the tray menu.
+                LastRecording.Save(pcm);
+
+                await TranscribeAndPasteAsync(pcm, recordedMs, "", IntPtr.Zero);
+            }
+            finally
+            {
+                _stopping = false;
+            }
+        }
+
+        // Re-transcribes the last saved recording without recording again and
+        // pastes the result into the window that was focused before the tray menu.
+        private async void RetryLastRecording()
+        {
+            if (_busy || _stopping || _audio.IsRecording) return;
+            byte[] pcm;
+            if (!LastRecording.TryLoad(out pcm) || pcm.Length < AudioService.SampleRate)
+            {
+                Log.Write("retry: no usable saved recording");
+                _ind.ShowError("No saved recording to retry");
+                return;
+            }
+            Log.Write("retry: last recording (" + (pcm.Length / 2 / AudioService.SampleRate)
+                + "s, " + (pcm.Length / 1024) + " KB)");
+            await TranscribeAndPasteAsync(pcm, -1, "retry: ", _retryFocus);
+        }
+
+        private async Task TranscribeAndPasteAsync(byte[] pcm, long recordedMs, string logPrefix, IntPtr focusTarget)
+        {
+            if (_busy) return;
+            _busy = true;
+            _cts = new CancellationTokenSource();
+            var token = _cts.Token;
+            try
+            {
                 _ind.ShowProcessing();
                 var swAll = Stopwatch.StartNew();
                 TranscriptionResult result = await Task.Run(
@@ -199,6 +234,15 @@ namespace AEDictation
                 }
                 else
                 {
+                    // Transcription worked: the saved recording is no longer needed for retry.
+                    LastRecording.Delete();
+
+                    if (focusTarget != IntPtr.Zero)
+                    {
+                        WinFocus.Restore(focusTarget);
+                        await Task.Delay(120);
+                    }
+
                     var swPaste = Stopwatch.StartNew();
                     Paster.PasteResult pasted = await Paster.PasteAsync(text);
                     swPaste.Stop();
@@ -216,7 +260,7 @@ namespace AEDictation
                     if (!pasted.Pasted)
                     {
                         string why = string.IsNullOrEmpty(pasted.Error) ? "unknown" : pasted.Error;
-                        Log.Write("paste failed: " + why + " (transcript kept in memory for Copy Last)");
+                        Log.Write(logPrefix + "paste failed: " + why + " (transcript saved to history for Copy Last)");
                         _ind.ShowError("Paste failed - use Copy Last");
                     }
                     else
@@ -225,9 +269,9 @@ namespace AEDictation
                         _ind.ShowDone(display);
                     }
 
-                    if (_s.LogTranscripts) Log.Write("text: " + text);
-                    else Log.Write("text: " + text.Length + " chars (transcript not logged)");
-                    Log.Write("timing total: recorded=" + recordedMs + "ms"
+                    if (_s.LogTranscripts) Log.Write(logPrefix + "text: " + text);
+                    else Log.Write(logPrefix + "text: " + text.Length + " chars (transcript not logged)");
+                    Log.Write(logPrefix + "timing total: recorded=" + recordedMs + "ms"
                         + " audioSec=" + (pcm.Length / 2 / AudioService.SampleRate)
                         + " audioKB=" + (pcm.Length / 1024)
                         + " engine=" + AppSettings.DisplayName(result.ProviderUsed) + " lang=" + _s.Language
@@ -242,7 +286,7 @@ namespace AEDictation
             }
             catch (Exception ex)
             {
-                Log.Write("transcribe failed: " + ex.Message);
+                Log.Write(logPrefix + "transcribe failed: " + ex.Message);
                 _ind.ShowError(ex.Message);
             }
             finally
@@ -250,7 +294,6 @@ namespace AEDictation
                 _hk.UnregisterEscapeCancel();
                 if (_cts != null) { _cts.Dispose(); _cts = null; }
                 _busy = false;
-                _stopping = false;
             }
         }
 
@@ -269,7 +312,10 @@ namespace AEDictation
                 if (e.Button == Forms.MouseButtons.Right)
                 {
                     Action copyLast = _history.Count > 0 ? (Action)CopyLastTranscript : null;
-                    TrayMenu.ShowAtCursor(_s.Theme != "light", copyLast, OpenSettings, OpenLog, ExitApp);
+                    Action retryLast = LastRecording.Exists() && !_busy && !_stopping && !_audio.IsRecording
+                        ? (Action)RetryLastRecording : null;
+                    _retryFocus = WinFocus.GetExternalForeground();
+                    TrayMenu.ShowAtCursor(_s.Theme != "light", copyLast, retryLast, OpenSettings, OpenLog, ExitApp);
                 }
             };
             _tray.DoubleClick += (s, e) => OpenSettings();

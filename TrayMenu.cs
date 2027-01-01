@@ -21,7 +21,7 @@ namespace AEDictation
         [DllImport("user32.dll")]
         private static extern bool SetForegroundWindow(IntPtr hWnd);
 
-        private TrayMenu(bool dark, Action onCopyLast, Action onSettings, Action onLog, Action onExit)
+        private TrayMenu(bool dark, Action onCopyLast, Action onRetryLast, Action onSettings, Action onLog, Action onExit)
         {
             HasDropShadow = false;
             UseLayoutRounding = true;
@@ -38,11 +38,13 @@ namespace AEDictation
 
             Items.Add(new MenuItem { Header = BuildHeader(dict), Style = (Style)dict["TrayHeaderItem"] });
             Items.Add(new Separator { Style = (Style)dict["TraySeparator"] });
+            bool hasHistoryActions = onCopyLast != null || onRetryLast != null;
             if (onCopyLast != null)
-            {
                 Items.Add(BuildItem(dict, "\uE8C8", "Copy Last Transcript", onCopyLast, null));
+            if (onRetryLast != null)
+                Items.Add(BuildItem(dict, "\uE72C", "Retry Last Recording", onRetryLast, null));
+            if (hasHistoryActions)
                 Items.Add(new Separator { Style = (Style)dict["TraySeparator"] });
-            }
             Items.Add(BuildItem(dict, "\uE713", "Open Settings", onSettings, null));
             Items.Add(BuildItem(dict, "\uE8A5", "Open Log File", onLog, null));
             Items.Add(new Separator { Style = (Style)dict["TraySeparator"] });
@@ -61,10 +63,10 @@ namespace AEDictation
         }
 
         /// <summary>Opens the tray popup at the mouse cursor, or closes it if already open.</summary>
-        public static void ShowAtCursor(bool dark, Action onCopyLast, Action onSettings, Action onLog, Action onExit)
+        public static void ShowAtCursor(bool dark, Action onCopyLast, Action onRetryLast, Action onSettings, Action onLog, Action onExit)
         {
             if (_open != null && _open.IsOpen) { _open.IsOpen = false; return; }
-            _open = new TrayMenu(dark, onCopyLast, onSettings, onLog, onExit);
+            _open = new TrayMenu(dark, onCopyLast, onRetryLast, onSettings, onLog, onExit);
             _open.IsOpen = true;
         }
 

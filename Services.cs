@@ -1008,6 +1008,52 @@ namespace AEDictation
         }
     }
 
+    // Small helper used by "Retry Last Recording": remember which window the user
+    // was working in before opening the tray menu, and put it back in front before
+    // the retried transcript is pasted.
+    public static class WinFocus
+    {
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")]
+        private static extern bool SetForegroundWindow(IntPtr hWnd);
+        [DllImport("user32.dll")]
+        private static extern bool IsWindow(IntPtr hWnd);
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr hWnd, StringBuilder sb, int max);
+
+        public static IntPtr GetExternalForeground()
+        {
+            try
+            {
+                IntPtr h = GetForegroundWindow();
+                if (h == IntPtr.Zero) return IntPtr.Zero;
+                uint pid;
+                GetWindowThreadProcessId(h, out pid);
+                if (pid == (uint)Environment.ProcessId) return IntPtr.Zero;
+                var sb = new StringBuilder(64);
+                GetClassName(h, sb, sb.Capacity);
+                string cls = sb.ToString();
+                if (cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd"
+                    || cls == "Progman" || cls == "WorkerW")
+                    return IntPtr.Zero;
+                return h;
+            }
+            catch { return IntPtr.Zero; }
+        }
+
+        public static void Restore(IntPtr hWnd)
+        {
+            try
+            {
+                if (hWnd != IntPtr.Zero && IsWindow(hWnd)) SetForegroundWindow(hWnd);
+            }
+            catch { }
+        }
+    }
+
     public static class Keys
     {
         [DllImport("user32.dll")]
