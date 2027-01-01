@@ -665,34 +665,278 @@ namespace AEDictation
 
     public static class Paster
     {
-        public static async Task PasteAsync(string text)
+        public sealed class PasteResult
         {
-            var d = Application.Current.Dispatcher;
+            public bool ClipboardSet;
+            public bool Pasted;
+            public bool Restored;
+            public string Error;
+        }
 
-            System.Windows.IDataObject oldData = null;
-            bool hadData = false;
-            await d.InvokeAsync(() =>
+        private sealed class ClipboardSnapshot
+        {
+            public readonly List<KeyValuePair<uint, byte[]>> Items = new List<KeyValuePair<uint, byte[]>>();
+        }
+
+        // Native clipboard access instead of WPF Clipboard: WPF SetClipboardData(oldData, true)
+        // asks the previous clipboard owner to render every delayed format, which can block for
+        // seconds (or forever when that app is busy), and WPF SetText leaves delayed data behind.
+        // Here the transcript is written eagerly as raw CF_UNICODETEXT, and the previous
+        // clipboard text is read and restored off the UI thread under a hard timeout.
+        private static class Native
+        {
+            private const uint CF_TEXT = 1;
+            private const uint CF_UNICODETEXT = 13;
+            private const uint GMEM_MOVEABLE = 0x0002;
+            private const uint WM_NULL = 0x0000;
+            private const uint SMTO_ABORTIFHUNG = 0x0002;
+
+            [DllImport("user32.dll", SetLastError = true)]
+            private static extern bool OpenClipboard(IntPtr hWndNewOwner);
+            [DllImport("user32.dll", SetLastError = true)]
+            private static extern bool CloseClipboard();
+            [DllImport("user32.dll", SetLastError = true)]
+            private static extern bool EmptyClipboard();
+            [DllImport("user32.dll", SetLastError = true)]
+            private static extern IntPtr SetClipboardData(uint uFormat, IntPtr hMem);
+            [DllImport("user32.dll", SetLastError = true)]
+            private static extern IntPtr GetClipboardData(uint uFormat);
+            [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+            private static extern uint RegisterClipboardFormat(string lpszFormat);
+            [DllImport("user32.dll", SetLastError = true)]
+            private static extern uint GetClipboardSequenceNumber();
+            [DllImport("user32.dll")]
+            private static extern IntPtr GetClipboardOwner();
+            [DllImport("user32.dll", SetLastError = true)]
+            private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam,
+                IntPtr lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+            [DllImport("kernel32.dll", SetLastError = true)]
+            private static extern IntPtr GlobalAlloc(uint uFlags, UIntPtr dwBytes);
+            [DllImport("kernel32.dll", SetLastError = true)]
+            private static extern IntPtr GlobalFree(IntPtr hMem);
+            [DllImport("kernel32.dll", SetLastError = true)]
+            private static extern IntPtr GlobalLock(IntPtr hMem);
+            [DllImport("kernel32.dll", SetLastError = true)]
+            private static extern bool GlobalUnlock(IntPtr hMem);
+            [DllImport("kernel32.dll", SetLastError = true)]
+            private static extern UIntPtr GlobalSize(IntPtr hMem);
+            [DllImport("kernel32.dll", SetLastError = true)]
+            private static extern int MultiByteToWideChar(uint CodePage, uint dwFlags,
+                byte[] lpMultiByteStr, int cbMultiByte, [Out] char[] lpWideCharStr, int cchWideChar);
+
+            public static uint Sequence()
             {
+                try { return GetClipboardSequenceNumber(); }
+                catch { return 0; }
+            }
+
+            // A busy or hung clipboard owner can make GetClipboardData wait forever on delayed
+            // formats, so skip the snapshot when the owner does not answer promptly.
+            private static bool IsOwnerResponsive()
+            {
+                IntPtr owner = GetClipboardOwner();
+                if (owner == IntPtr.Zero) return true;
+                UIntPtr res;
+                return SendMessageTimeout(owner, WM_NULL, UIntPtr.Zero, IntPtr.Zero,
+                    SMTO_ABORTIFHUNG, 100, out res) != IntPtr.Zero;
+            }
+
+            private static bool Open(int timeoutMs)
+            {
+                long deadline = Environment.TickCount64 + Math.Max(0, timeoutMs);
+                while (true)
+                {
+                    if (OpenClipboard(IntPtr.Zero)) return true;
+                    if (Environment.TickCount64 >= deadline) return false;
+                    Thread.Sleep(15);
+                }
+            }
+
+            // Eager set with retries and backoff: succeeds only when the text really is on the
+            // clipboard, so the caller never sends Ctrl+V over stale clipboard content.
+            public static bool SetTextWithRetry(string text, int timeoutMs)
+            {
+                if (text == null) text = "";
+                long deadline = Environment.TickCount64 + Math.Max(0, timeoutMs);
+                int delay = 10;
+                while (true)
+                {
+                    if (TrySetText(text)) return true;
+                    if (Environment.TickCount64 >= deadline) return false;
+                    Thread.Sleep(delay);
+                    delay = Math.Min(delay + 10, 60);
+                }
+            }
+
+            private static bool TrySetText(string text)
+            {
+                if (!Open(0)) return false;
                 try
                 {
-                    oldData = Clipboard.GetDataObject();
-                    hadData = oldData != null && oldData.GetFormats().Length > 0;
+                    if (!EmptyClipboard()) return false;
+                    int bytes = (text.Length + 1) * 2;
+                    IntPtr h = GlobalAlloc(GMEM_MOVEABLE, (UIntPtr)bytes);
+                    if (h == IntPtr.Zero) return false;
+                    IntPtr p = GlobalLock(h);
+                    if (p == IntPtr.Zero)
+                    {
+                        GlobalFree(h);
+                        return false;
+                    }
+                    try
+                    {
+                        if (text.Length > 0) Marshal.Copy(text.ToCharArray(), 0, p, text.Length);
+                        Marshal.WriteInt16(p, text.Length * 2, 0);
+                    }
+                    finally { GlobalUnlock(h); }
+                    // On success the clipboard owns h; it must not be freed here.
+                    if (SetClipboardData(CF_UNICODETEXT, h) == IntPtr.Zero)
+                    {
+                        GlobalFree(h);
+                        return false;
+                    }
+                    return true;
                 }
-                catch { }
-            });
-            for (int i = 0; i < 5; i++)
-            {
-                bool ok = false;
-                await d.InvokeAsync(() =>
-                {
-                    try { Clipboard.SetText(text); ok = true; }
-                    catch { }
-                });
-                if (ok) break;
-                await Task.Delay(40);
+                finally { CloseClipboard(); }
             }
-            await Task.Delay(120);
-            // Always release Ctrl and V in finally so Ctrl can never get stuck down
+
+            private static byte[] ReadFormat(uint fmt)
+            {
+                IntPtr h = GetClipboardData(fmt);
+                if (h == IntPtr.Zero) return null;
+                ulong size = GlobalSize(h).ToUInt64();
+                if (size == 0 || size > 8UL * 1024 * 1024) return null;
+                IntPtr p = GlobalLock(h);
+                if (p == IntPtr.Zero) return null;
+                try
+                {
+                    byte[] buf = new byte[(int)size];
+                    Marshal.Copy(p, buf, 0, buf.Length);
+                    return buf;
+                }
+                finally { GlobalUnlock(h); }
+            }
+
+            // Copies the previous clipboard text (plus HTML/RTF when present) into memory we own.
+            // Returns null when there is no text to restore or the clipboard cannot be read now.
+            public static ClipboardSnapshot Capture(int openTimeoutMs)
+            {
+                if (!IsOwnerResponsive()) return null;
+                if (!Open(openTimeoutMs)) return null;
+                try
+                {
+                    var snap = new ClipboardSnapshot();
+                    byte[] uni = ReadFormat(CF_UNICODETEXT);
+                    if (uni == null)
+                    {
+                        byte[] ansi = ReadFormat(CF_TEXT);
+                        if (ansi != null && ansi.Length > 0)
+                        {
+                            // CP_ACP: legacy CF_TEXT is in the system ANSI code page (Arabic here).
+                            int n = MultiByteToWideChar(0, 0, ansi, ansi.Length, null, 0);
+                            if (n > 0)
+                            {
+                                char[] chars = new char[n];
+                                n = MultiByteToWideChar(0, 0, ansi, ansi.Length, chars, n);
+                                int len = n;
+                                while (len > 0 && chars[len - 1] == '\0') len--;
+                                if (len > 0)
+                                    uni = Encoding.Unicode.GetBytes(new string(chars, 0, len) + "\0");
+                            }
+                        }
+                    }
+                    if (uni != null && uni.Length >= 2)
+                        snap.Items.Add(new KeyValuePair<uint, byte[]>(CF_UNICODETEXT, uni));
+
+                    uint html = RegisterClipboardFormat("HTML Format");
+                    if (html != 0)
+                    {
+                        byte[] b = ReadFormat(html);
+                        if (b != null) snap.Items.Add(new KeyValuePair<uint, byte[]>(html, b));
+                    }
+                    uint rtf = RegisterClipboardFormat("Rich Text Format");
+                    if (rtf != 0)
+                    {
+                        byte[] b = ReadFormat(rtf);
+                        if (b != null) snap.Items.Add(new KeyValuePair<uint, byte[]>(rtf, b));
+                    }
+                    return snap.Items.Count > 0 ? snap : null;
+                }
+                catch { return null; }
+                finally { CloseClipboard(); }
+            }
+
+            public static bool Restore(ClipboardSnapshot snap, int timeoutMs)
+            {
+                if (snap == null || snap.Items.Count == 0) return false;
+                if (!Open(timeoutMs)) return false;
+                try
+                {
+                    if (!EmptyClipboard()) return false;
+                    bool any = false;
+                    foreach (var item in snap.Items)
+                    {
+                        IntPtr h = GlobalAlloc(GMEM_MOVEABLE, (UIntPtr)item.Value.Length);
+                        if (h == IntPtr.Zero) continue;
+                        IntPtr p = GlobalLock(h);
+                        if (p == IntPtr.Zero)
+                        {
+                            GlobalFree(h);
+                            continue;
+                        }
+                        try { Marshal.Copy(item.Value, 0, p, item.Value.Length); }
+                        finally { GlobalUnlock(h); }
+                        if (SetClipboardData(item.Key, h) == IntPtr.Zero) GlobalFree(h);
+                        else any = true;
+                    }
+                    return any;
+                }
+                finally { CloseClipboard(); }
+            }
+        }
+
+        // Keeps the clipboard lock only for a quick read, on a worker thread, and never waits
+        // more than 350 ms for the old clipboard: a slow owner just means no restore.
+        private static async Task<ClipboardSnapshot> CaptureSnapshotAsync()
+        {
+            try
+            {
+                Task<ClipboardSnapshot> task = Task.Run(() => Native.Capture(120));
+                Task done = await Task.WhenAny(task, Task.Delay(350)).ConfigureAwait(false);
+                if (done == task) return await task.ConfigureAwait(false);
+                Log.Write("clipboard snapshot timed out; previous clipboard will not be restored");
+                return null;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("clipboard snapshot failed: " + ex.Message);
+                return null;
+            }
+        }
+
+        public static async Task<PasteResult> PasteAsync(string text)
+        {
+            var result = new PasteResult();
+
+            // 1) Keep the previous clipboard text so it can be put back after the paste.
+            ClipboardSnapshot snap = await CaptureSnapshotAsync().ConfigureAwait(false);
+
+            // 2) Put the transcript on the clipboard eagerly, retrying only for a bounded time.
+            var swSet = Stopwatch.StartNew();
+            bool set = await Task.Run(() => Native.SetTextWithRetry(text, 2000)).ConfigureAwait(false);
+            swSet.Stop();
+            result.ClipboardSet = set;
+            if (!set)
+            {
+                // Never send Ctrl+V when our text is not on the clipboard: that would paste
+                // stale content instead of the transcript.
+                result.Error = "clipboard busy after " + swSet.ElapsedMilliseconds + "ms";
+                return result;
+            }
+            uint seq = Native.Sequence();
+
+            // 3) Paste into the focused window. Always release Ctrl and V in finally.
+            await Task.Delay(40).ConfigureAwait(false);
             try
             {
                 Keys.Send(0x11, false);
@@ -703,13 +947,21 @@ namespace AEDictation
             {
                 Keys.Send(0x11, true);
             }
-            await Task.Delay(400);
-            if (hadData)
-                await d.InvokeAsync(() =>
-                {
-                    try { Clipboard.SetDataObject(oldData, true); }
-                    catch (Exception ex) { Log.Write("clipboard restore failed: " + ex.Message); }
-                });
+            result.Pasted = true;
+
+            // 4) Give the target app time to read the clipboard, then restore the old clipboard
+            //    only if nothing else changed it in the meantime.
+            await Task.Delay(400).ConfigureAwait(false);
+            if (snap != null && Native.Sequence() == seq)
+            {
+                result.Restored = await Task.Run(() => Native.Restore(snap, 700)).ConfigureAwait(false);
+            }
+            return result;
+        }
+
+        public static Task<bool> CopyTextAsync(string text)
+        {
+            return Task.Run(() => Native.SetTextWithRetry(text, 2000));
         }
     }
 

@@ -196,7 +196,7 @@ namespace AEDictation
                 else
                 {
                     var swPaste = Stopwatch.StartNew();
-                    await Paster.PasteAsync(text);
+                    Paster.PasteResult pasted = await Paster.PasteAsync(text);
                     swPaste.Stop();
 
                     _history.Insert(0, new TranscriptEntry
@@ -208,8 +208,17 @@ namespace AEDictation
                     });
                     if (_history.Count > 10) _history.RemoveAt(_history.Count - 1);
 
-                    string display = string.IsNullOrEmpty(result.Notice) ? text : result.Notice + " — " + text;
-                    _ind.ShowDone(display);
+                    if (!pasted.Pasted)
+                    {
+                        string why = string.IsNullOrEmpty(pasted.Error) ? "unknown" : pasted.Error;
+                        Log.Write("paste failed: " + why + " (transcript kept in memory for Copy Last)");
+                        _ind.ShowError("Paste failed - use Copy Last");
+                    }
+                    else
+                    {
+                        string display = string.IsNullOrEmpty(result.Notice) ? text : result.Notice + " — " + text;
+                        _ind.ShowDone(display);
+                    }
 
                     if (_s.LogTranscripts) Log.Write("text: " + text);
                     else Log.Write("text: " + text.Length + " chars (transcript not logged)");
@@ -218,7 +227,8 @@ namespace AEDictation
                         + " audioKB=" + (pcm.Length / 1024)
                         + " engine=" + AppSettings.DisplayName(result.ProviderUsed) + " lang=" + _s.Language
                         + " transcribe=" + transcribeMs + "ms"
-                        + " paste=" + swPaste.ElapsedMilliseconds + "ms");
+                        + " paste=" + swPaste.ElapsedMilliseconds + "ms"
+                        + (pasted.Pasted ? "" : " clipboard=FAILED"));
                 }
             }
             catch (OperationCanceledException)
@@ -260,13 +270,25 @@ namespace AEDictation
             _tray.DoubleClick += (s, e) => OpenSettings();
         }
 
-        private void CopyLastTranscript()
+        private async void CopyLastTranscript()
         {
             if (_history.Count == 0) return;
+            string text = _history[0].Text;
+            var sw = Stopwatch.StartNew();
             try
             {
-                Clipboard.SetText(_history[0].Text);
-                _ind.ShowDone("Copied last transcript");
+                bool ok = await Paster.CopyTextAsync(text);
+                sw.Stop();
+                if (ok)
+                {
+                    Log.Write("copy last: ok (" + sw.ElapsedMilliseconds + "ms)");
+                    _ind.ShowDone("Copied last transcript");
+                }
+                else
+                {
+                    Log.Write("copy last failed: clipboard busy after " + sw.ElapsedMilliseconds + "ms");
+                    _ind.ShowError("Could not copy transcript");
+                }
             }
             catch (Exception ex)
             {

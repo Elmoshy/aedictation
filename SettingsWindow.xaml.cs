@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -502,11 +503,15 @@ namespace AEDictation
             ClearHistoryBtn.IsEnabled = _historyView.Count > 0;
         }
 
-        private void OnCopyHistory(object sender, RoutedEventArgs e)
+        private async void OnCopyHistory(object sender, RoutedEventArgs e)
         {
             var entry = ((FrameworkElement)sender).Tag as TranscriptEntry;
             if (entry == null || string.IsNullOrEmpty(entry.Text)) return;
-            try { Clipboard.SetText(entry.Text); }
+            try
+            {
+                if (!await Paster.CopyTextAsync(entry.Text))
+                    Log.Write("copy history failed: clipboard busy");
+            }
             catch (Exception ex) { Log.Write("copy history failed: " + ex.Message); }
         }
 
