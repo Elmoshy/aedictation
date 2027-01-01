@@ -1010,9 +1010,13 @@ namespace AEDictation
 
     // Small helper used by "Retry Last Recording": remember which window the user
     // was working in before opening the tray menu, and put it back in front before
-    // the retried transcript is pasted.
+    // the retried transcript is pasted. The app samples the foreground window on a
+    // timer because clicking the tray icon can make the taskbar/overflow window
+    // foreground before the menu opens.
     public static class WinFocus
     {
+        private static IntPtr _last;
+
         [DllImport("user32.dll")]
         private static extern IntPtr GetForegroundWindow();
         [DllImport("user32.dll")]
@@ -1020,27 +1024,70 @@ namespace AEDictation
         [DllImport("user32.dll")]
         private static extern bool IsWindow(IntPtr hWnd);
         [DllImport("user32.dll")]
+        private static extern bool IsWindowVisible(IntPtr hWnd);
+        [DllImport("user32.dll")]
+        private static extern bool IsIconic(IntPtr hWnd);
+        [DllImport("user32.dll")]
+        private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+        [DllImport("user32.dll")]
         private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("user32.dll")]
+        private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+        [DllImport("kernel32.dll")]
+        private static extern uint GetCurrentThreadId();
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         private static extern int GetClassName(IntPtr hWnd, StringBuilder sb, int max);
 
-        public static IntPtr GetExternalForeground()
+        public static IntPtr LastExternal => _last;
+
+        private static bool IsShellOrSystemClass(string cls)
+        {
+            switch (cls)
+            {
+                case "Shell_TrayWnd":
+                case "Shell_SecondaryTrayWnd":
+                case "Progman":
+                case "WorkerW":
+                case "NotifyIconOverflowWindow":
+                case "TopLevelWindowForOverflowXamlIsland":
+                case "ForegroundStaging":
+                case "XamlExplorerHostIslandWindow":
+                case "MultitaskingViewFrame":
+                case "DV2ControlHost":
+                case "Windows.UI.Core.CoreWindow":
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static IntPtr ExternalFrom(IntPtr h)
+        {
+            if (h == IntPtr.Zero || !IsWindow(h) || !IsWindowVisible(h)) return IntPtr.Zero;
+            uint pid;
+            GetWindowThreadProcessId(h, out pid);
+            if (pid == 0 || pid == (uint)Environment.ProcessId) return IntPtr.Zero;
+            var sb = new StringBuilder(96);
+            GetClassName(h, sb, sb.Capacity);
+            if (IsShellOrSystemClass(sb.ToString())) return IntPtr.Zero;
+            return h;
+        }
+
+        // Called on a timer by the app: remembers the last real application window.
+        public static void Track()
         {
             try
             {
-                IntPtr h = GetForegroundWindow();
-                if (h == IntPtr.Zero) return IntPtr.Zero;
-                uint pid;
-                GetWindowThreadProcessId(h, out pid);
-                if (pid == (uint)Environment.ProcessId) return IntPtr.Zero;
-                var sb = new StringBuilder(64);
-                GetClassName(h, sb, sb.Capacity);
-                string cls = sb.ToString();
-                if (cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd"
-                    || cls == "Progman" || cls == "WorkerW")
-                    return IntPtr.Zero;
-                return h;
+                IntPtr h = ExternalFrom(GetForegroundWindow());
+                if (h != IntPtr.Zero) _last = h;
+                else if (_last != IntPtr.Zero && !IsWindow(_last)) _last = IntPtr.Zero;
             }
+            catch { }
+        }
+
+        public static IntPtr GetExternalForeground()
+        {
+            try { return ExternalFrom(GetForegroundWindow()); }
             catch { return IntPtr.Zero; }
         }
 
@@ -1048,7 +1095,17 @@ namespace AEDictation
         {
             try
             {
-                if (hWnd != IntPtr.Zero && IsWindow(hWnd)) SetForegroundWindow(hWnd);
+                if (hWnd == IntPtr.Zero || !IsWindow(hWnd)) return;
+                if (IsIconic(hWnd)) ShowWindow(hWnd, 9); // SW_RESTORE
+                if (GetForegroundWindow() == hWnd) return;
+                IntPtr fg = GetForegroundWindow();
+                uint fgPid;
+                uint fgThread = fg != IntPtr.Zero ? GetWindowThreadProcessId(fg, out fgPid) : 0;
+                uint cur = GetCurrentThreadId();
+                bool attached = fgThread != 0 && fgThread != cur
+                    && AttachThreadInput(cur, fgThread, true);
+                SetForegroundWindow(hWnd);
+                if (attached) AttachThreadInput(cur, fgThread, false);
             }
             catch { }
         }

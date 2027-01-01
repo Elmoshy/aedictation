@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Threading;
 using Drawing = System.Drawing;
 using Forms = System.Windows.Forms;
 
@@ -25,6 +26,7 @@ namespace AEDictation
         private bool _stopping;
         private Stopwatch _recSw;
         private IntPtr _retryFocus;
+        private DispatcherTimer _focusTimer;
 
         protected override void OnStartup(StartupEventArgs e)
         {
@@ -50,6 +52,10 @@ namespace AEDictation
             _hk.RegisterAll(_s.Actions);
 
             BuildTray();
+            WinFocus.Track();
+            _focusTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+            _focusTimer.Tick += (s, ev) => WinFocus.Track();
+            _focusTimer.Start();
             Version appVer = typeof(App).Assembly.GetName().Version;
             Log.Write("started v" + (appVer != null
                 ? appVer.Major + "." + appVer.Minor + "." + Math.Max(0, appVer.Build)
@@ -314,7 +320,8 @@ namespace AEDictation
                     Action copyLast = _history.Count > 0 ? (Action)CopyLastTranscript : null;
                     Action retryLast = LastRecording.Exists() && !_busy && !_stopping && !_audio.IsRecording
                         ? (Action)RetryLastRecording : null;
-                    _retryFocus = WinFocus.GetExternalForeground();
+                    _retryFocus = WinFocus.LastExternal;
+                    if (_retryFocus == IntPtr.Zero) _retryFocus = WinFocus.GetExternalForeground();
                     TrayMenu.ShowAtCursor(_s.Theme != "light", copyLast, retryLast, OpenSettings, OpenLog, ExitApp);
                 }
             };
@@ -375,6 +382,7 @@ namespace AEDictation
 
         private void ExitApp()
         {
+            if (_focusTimer != null) _focusTimer.Stop();
             if (_cts != null) { try { _cts.Cancel(); _cts.Dispose(); } catch { } }
             if (_tray != null) { _tray.Visible = false; _tray.Dispose(); }
             if (_hk != null) _hk.Dispose();
